@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SYNC PROTOCOL: FINAL</title>
+    <link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Rajdhani:wght@500;700&family=Orbitron:wght@900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            /* --- TECH PALETTE --- */
+            --bg-void: #020202;
+            --bg-panel: #0a0a0a;
+            
+            --tech-red: #ff003c;    /* Primary Accent / Fail */
+            --tech-yellow: #ffd700; /* Secondary Accent / Warning */
+            --tech-dim: #333333;    /* Borders */
+            
+            --score-basic: #00e5ff; /* Cyan for Basic Win */
+            --score-epic: #00ff41;  /* Terminal Green for Epic Win */
+            
+            --font-display: 'Orbitron', sans-serif;
+            --font-body: 'Rajdhani', sans-serif;
+            --font-mil: 'Black Ops One', cursive;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+
+        body {
+            background-color: var(--bg-void);
+            color: white;
+            font-family: var(--font-body);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            background-image: 
+                linear-gradient(rgba(0,0,0,0.9), rgba(0,0,0,0.9)),
+                repeating-linear-gradient(45deg, #111 0, #111 2px, transparent 2px, transparent 10px);
+        }
+
+        /* --- CRT SCANLINE OVERLAY --- */
+        .scanlines {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.15) 50%);
+            background-size: 100% 4px;
+            pointer-events: none;
+            z-index: 999;
+        }
+
+        /* --- HEADER --- */
+        header {
+            background: var(--bg-panel);
+            border-bottom: 3px solid var(--tech-red);
+            padding: 15px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 5px 20px rgba(255, 0, 60, 0.2);
+            z-index: 100;
+            position: relative;
+        }
+
+        header::after {
+            content: '';
+            position: absolute;
+            bottom: -3px; left: 0; width: 30%; height: 3px;
+            background: var(--tech-yellow);
+            animation: slideWarn 3s infinite alternate;
+        }
+        @keyframes slideWarn { from { left: 0; } to { left: 70%; } }
+
+        .logo-box h1 {
+            font-family: var(--font-display);
+            font-size: 2rem;
+            color: var(--tech-red);
+            text-transform: uppercase;
+            letter-spacing: 4px;
+            text-shadow: 0 0 10px var(--tech-red);
+        }
+        
+        .logo-box span { color: white; font-size: 1rem; }
+
+        .system-status {
+            font-family: var(--font-body);
+            color: var(--tech-yellow);
+            border: 1px solid var(--tech-yellow);
+            padding: 5px 15px;
+            font-weight: bold;
+            letter-spacing: 2px;
+            font-size: 0.9rem;
+            background: rgba(255, 215, 0, 0.1);
+        }
+
+        /* --- MENU GRID --- */
+        .menu-container {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 40px;
+            overflow-y: auto;
+        }
+        .menu-container::-webkit-scrollbar { width: 8px; }
+        .menu-container::-webkit-scrollbar-track { background: #000; }
+        .menu-container::-webkit-scrollbar-thumb { background: var(--tech-red); }
+
+        .grid-wrapper {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 20px;
+            max-width: 1400px;
+            width: 100%;
+            padding-bottom: 60px;
+        }
+
+        /* --- CARD DESIGN --- */
+        .card {
+            background: #111;
+            border: 1px solid #333;
+            height: 180px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            cursor: pointer;
+            transition: all 0.2s;
+            clip-path: polygon(15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%, 0 15px);
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            background: #1a1a1a;
+            border-color: var(--tech-yellow);
+            box-shadow: 0 0 15px rgba(255, 215, 0, 0.3);
+        }
+
+        .card-icon { font-size: 3rem; margin-bottom: 10px; filter: grayscale(1); transition: 0.2s; }
+        .card:hover .card-icon { filter: grayscale(0) drop-shadow(0 0 5px white); }
+        .card-title { font-family: var(--font-display); font-size: 1.1rem; color: white; text-align: center; margin-bottom: 5px; }
+        .card-sub { font-size: 0.8rem; color: var(--tech-red); letter-spacing: 1px; text-transform: uppercase; opacity: 0.8; }
+
+        .card.disabled {
+            background: repeating-linear-gradient(45deg, #000, #000 10px, #111 10px, #111 20px);
+            border: 1px dashed #444; opacity: 0.6; pointer-events: none;
+        }
+        .card.disabled::after {
+            content: 'MARKED AS DONE'; position: absolute; background: var(--tech-red); color: black;
+            font-weight: 900; padding: 5px 10px; font-size: 0.9rem; transform: rotate(-15deg); border: 2px solid black;
+        }
+
+        /* --- GAME STAGE --- */
+        .stage-container {
+            display: none; flex: 1; flex-direction: column; align-items: center; padding: 20px;
+            position: relative; background: radial-gradient(circle at center, #1a0505 0%, #000 90%);
+            animation: powerUp 0.4s ease-out;
+        }
+        @keyframes powerUp { from { opacity: 0; transform: scale(0.95); filter: blur(10px); } to { opacity: 1; transform: scale(1); filter: blur(0); } }
+
+        .stage-nav {
+            width: 100%; display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid #333; padding-bottom: 10px; margin-bottom: 15px;
+        }
+
+        .btn-back {
+            background: transparent; border: 1px solid var(--tech-yellow); color: var(--tech-yellow);
+            padding: 10px 20px; font-family: var(--font-display); cursor: pointer; text-transform: uppercase; font-size: 0.9rem;
+        }
+        .btn-back:hover { background: var(--tech-yellow); color: black; box-shadow: 0 0 15px var(--tech-yellow); }
+
+        .stage-title { font-family: var(--font-display); font-size: 2rem; color: rgba(255,255,255,0.1); letter-spacing: 5px; }
+
+        .hud-panel { width: 100%; max-width: 1000px; border: 1px solid #333; background: rgba(0,0,0,0.8); position: relative; margin-bottom: 20px; }
+        .hud-header { background: #111; color: var(--tech-red); padding: 5px 15px; font-size: 0.8rem; border-bottom: 1px solid #333; letter-spacing: 2px; text-transform: uppercase; }
+        .moves-grid { display: flex; flex-wrap: wrap; gap: 10px; padding: 15px; justify-content: center; }
+        .move-chip {
+            background: #222; color: #aaa; border: 1px solid #444; padding: 8px 16px;
+            font-family: var(--font-body); font-weight: 700; font-size: 1.1rem;
+            clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+        }
+
+        .display-zone { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; width: 100%; }
+        .counter-text { font-size: 10rem; font-family: var(--font-mil); color: white; text-shadow: 0 0 20px rgba(255,255,255,0.5); line-height: 1; }
+
+        .anim-glitch { animation: glitch 0.2s infinite; color: var(--tech-yellow); }
+        .anim-win-basic { color: var(--score-basic); text-shadow: 0 0 20px var(--score-basic); animation: pop 0.3s; }
+        .anim-win-epic { color: var(--score-epic); text-shadow: 0 0 40px var(--score-epic); animation: pop 0.3s; }
+        .anim-fail { color: var(--tech-red); text-shadow: 0 0 20px var(--tech-red); text-decoration: line-through; }
+
+        @keyframes glitch { 0% { transform: translate(0,0); } 20% { transform: translate(-2px, 2px); } 100% { transform: translate(0,0); } }
+        @keyframes pop { 0% { transform: scale(0.5); } 100% { transform: scale(1); } }
+
+        .penalty-box {
+            display: none; margin-top: 20px; background: var(--tech-red); color: black;
+            font-family: var(--font-mil); font-size: 2rem; padding: 10px 40px;
+            border: 5px solid white; transform: rotate(-3deg); box-shadow: 10px 10px 0 #000;
+        }
+
+        .controls-zone { width: 100%; display: flex; justify-content: center; gap: 20px; margin-top: 20px; min-height: 100px; }
+        .btn {
+            border: none; padding: 20px 50px; font-family: var(--font-display); font-size: 1.4rem; cursor: pointer;
+            text-transform: uppercase; clip-path: polygon(20px 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%, 0 20px); transition: 0.2s;
+        }
+
+        .btn-start { background: var(--tech-yellow); color: black; font-weight: 900; letter-spacing: 2px; box-shadow: 0 0 20px rgba(255, 215, 0, 0.4); }
+        .btn-start:hover { background: white; box-shadow: 0 0 40px white; }
+        .btn-judge { display: none; }
+        .btn-fail { background: #333; color: var(--tech-red); border: 2px solid var(--tech-red); }
+        .btn-fail:hover { background: var(--tech-red); color: black; }
+        .btn-basic { background: #003333; color: var(--score-basic); border: 2px solid var(--score-basic); }
+        .btn-basic:hover { background: var(--score-basic); color: black; }
+        .btn-epic { background: #003300; color: var(--score-epic); border: 2px solid var(--score-epic); }
+        .btn-epic:hover { background: var(--score-epic); color: black; }
+
+        /* --- FOOTER --- */
+        footer { background: #000; border-top: 1px solid #333; padding: 10px; display: flex; gap: 10px; z-index: 100; }
+        .player-unit {
+            flex: 1; background: #080808; border: 1px solid #222; padding: 10px;
+            display: flex; justify-content: space-between; align-items: center; cursor: pointer; position: relative;
+        }
+        .player-unit.active {
+            border: 2px solid var(--tech-red);
+            background: repeating-linear-gradient(90deg, rgba(255,0,60,0.1), rgba(255,0,60,0.1) 10px, rgba(0,0,0,0) 10px, rgba(0,0,0,0) 20px);
+        }
+        .player-unit.active::before {
+            content: '● ONLINE'; position: absolute; top: -10px; left: 10px; background: var(--tech-red); color: white;
+            font-size: 0.7rem; padding: 2px 6px; font-family: var(--font-body);
+        }
+        .p-name { color: #555; font-weight: bold; font-family: var(--font-display); font-size: 0.8rem; }
+        .p-score { color: white; font-size: 2rem; font-family: var(--font-mil); }
+        .player-unit.active .p-score { color: var(--tech-red); text-shadow: 0 0 10px var(--tech-red); }
+
+        /* --- INSTRUCTION OVERLAY --- */
+        .instruction-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95);
+            z-index: 5000; /* Higher than everything else */
+            display: flex; justify-content: center; align-items: center;
+            backdrop-filter: blur(5px);
+        }
+        
+        .inst-box {
+            width: 90%; max-width: 800px;
+            background: #050505;
+            border: 2px solid var(--tech-yellow);
+            padding: 40px;
+            box-shadow: 0 0 30px rgba(255, 215, 0, 0.2);
+            position: relative;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        .inst-box::-webkit-scrollbar { width: 8px; }
+        .inst-box::-webkit-scrollbar-track { background: #000; }
+        .inst-box::-webkit-scrollbar-thumb { background: var(--tech-yellow); }
+
+        .inst-title {
+            font-family: var(--font-display);
+            font-size: 2.5rem;
+            color: var(--tech-yellow);
+            text-align: center;
+            margin-bottom: 30px;
+            text-shadow: 0 0 15px var(--tech-yellow);
+            letter-spacing: 5px;
+            border-bottom: 2px solid #333;
+            padding-bottom: 15px;
+        }
+
+        .inst-section-title {
+            font-family: var(--font-display);
+            color: var(--tech-red);
+            font-size: 1.4rem;
+            margin-top: 25px;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+        }
+
+        .inst-text {
+            font-family: var(--font-body);
+            font-size: 1.2rem;
+            line-height: 1.6;
+            color: #ccc;
+        }
+
+        .inst-list {
+            list-style: none;
+            padding-left: 10px;
+        }
+        .inst-list li {
+            margin-bottom: 8px;
+            position: relative;
+            padding-left: 20px;
+        }
+        .inst-list li::before {
+            content: '>';
+            position: absolute; left: 0;
+            color: var(--tech-yellow);
+            font-weight: bold;
+        }
+
+        .highlight-green { color: var(--score-epic); font-weight: bold; }
+        .highlight-red { color: var(--tech-red); font-weight: bold; }
+        .highlight-cyan { color: var(--score-basic); font-weight: bold; }
+
+        .btn-initialize {
+            margin-top: 40px;
+            width: 100%;
+            padding: 20px;
+            background: var(--tech-yellow);
+            color: black;
+            font-family: var(--font-display);
+            font-size: 1.5rem;
+            font-weight: 900;
+            border: none;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            clip-path: polygon(15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%, 0 15px);
+            transition: 0.3s;
+        }
+        .btn-initialize:hover {
+            background: white;
+            box-shadow: 0 0 30px white;
+        }
+
+        /* --- VICTORY OVERLAY --- */
+        .victory-overlay {
+            display: none; /* Hidden by default */
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9);
+            z-index: 10000;
+            justify-content: center; align-items: center;
+            backdrop-filter: blur(10px);
+        }
+        .victory-box {
+            text-align: center; border: 4px solid var(--tech-yellow); padding: 50px;
+            background: black; box-shadow: 0 0 50px var(--tech-yellow);
+            animation: pop 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .v-title { font-family: var(--font-display); font-size: 3rem; color: white; margin-bottom: 20px; letter-spacing: 5px; }
+        .v-winner { font-family: var(--font-mil); font-size: 5rem; color: var(--tech-yellow); text-shadow: 0 0 20px var(--tech-yellow); margin-bottom: 10px; }
+        .v-score-label { font-family: var(--font-body); font-size: 1.5rem; color: #888; margin-bottom: 30px; text-transform: uppercase; }
+        .btn-restart {
+            background: var(--tech-red); color: white; border: none; padding: 20px 40px; font-size: 1.5rem; font-family: var(--font-display);
+            cursor: pointer; clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%); transition: 0.3s;
+        }
+        .btn-restart:hover { background: white; color: black; box-shadow: 0 0 30px var(--tech-red); }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .grid-wrapper { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+            .counter-text { font-size: 6rem; }
+            .moves-grid { display: none; }
+            .inst-title { font-size: 1.8rem; }
+            .inst-text { font-size: 1rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="scanlines"></div>
+
+    <!-- INSTRUCTION SCREEN -->
+    <div class="instruction-overlay" id="instruction-screen">
+        <div class="inst-box">
+            <div class="inst-title">BRIEFING</div>
+            
+            <div class="inst-text">
+                <div class="inst-section-title">Objective</div>
+                <p>Players must think of the same action and perform it at the exact same time.</p>
+                <p style="margin-top:10px; font-weight:bold; color:white;">NO TALKING. NO SIGNALS. PURE INSTINCT.</p>
+                
+                <div class="inst-section-title">Synchronization</div>
+                <ul class="inst-list">
+                    <li>Do not look at your teammates when performing your action.</li>
+                    <li>All actions match &rarr; <span class="highlight-green">PERFECT SYNC</span></li>
+                    <li>Actions do not match &rarr; <span class="highlight-red">FAIL (Punishment)</span></li>
+                    <li>If only one player doesn't match, it counts as <span class="highlight-cyan">GOOD SYNC</span>.</li>
+                </ul>
+
+                <div class="inst-section-title">Gameplay Rules</div>
+                <ul class="inst-list">
+                    <li>All players perform simultaneously.</li>
+                    <li>Only choose actions from the given options on screen.</li>
+                    <li>Teams may discuss ONLY during category selection.</li>
+                    <li>After choosing, refrain from talking or signaling until the action is performed.</li>
+                    <li>Each team gets only 3 attempts to play and score points.</li>
+                </ul>
+            </div>
+
+            <button class="btn-initialize" onclick="enterGame()">LET'S START!</button>
+        </div>
+    </div>
+
+    <header>
+        <div class="logo-box">
+            <h1>Telepathy Game</h1>
+            <span>Group 4</span>
+        </div>
+        <div class="system-status">
+            TARGET SCORE: 30 PTS
+        </div>
+    </header>
+
+    <div class="menu-container" id="menu">
+        <div class="grid-wrapper" id="grid-wrapper">
+            <!-- JS Injects Cards -->
+        </div>
+    </div>
+
+    <div class="stage-container" id="stage">
+        
+        <div class="stage-nav">
+            <button class="btn-back" onclick="exitStage()">
+                &lt; Return to Homepage
+            </button>
+            <div class="stage-title" id="stage-title">CATEGORY</div>
+        </div>
+
+        <div class="hud-panel">
+            <div class="hud-header">Options</div>
+            <div class="moves-grid" id="moves-list"></div>
+        </div>
+
+        <div class="display-zone">
+            <div class="counter-text" id="display-text">READY</div>
+            <div class="penalty-box" id="penalty-display">PUNISHMENT</div>
+        </div>
+
+        <div class="controls-zone">
+            <button class="btn btn-start" id="btn-start" onclick="startRound()">Timer starts in...</button>
+            
+            <button class="btn btn-judge btn-fail" id="btn-fail" onclick="judge(0)">MISSION FAILED</button>
+            <button class="btn btn-judge btn-basic" id="btn-basic" onclick="judge(3)">GOOD SYNC (+3)</button>
+            <button class="btn btn-judge btn-epic" id="btn-epic" onclick="judge(10)">PERFECT SYNC (+10)</button>
+        </div>
+    </div>
+
+    <footer>
+        <div class="player-unit active" onclick="setPlayer(0)">
+            <span class="p-name">GROUP 01</span>
+            <span class="p-score" id="s0">0</span>
+        </div>
+        <div class="player-unit" onclick="setPlayer(1)">
+            <span class="p-name">GROUP 02</span>
+            <span class="p-score" id="s1">0</span>
+        </div>
+        <div class="player-unit" onclick="setPlayer(2)">
+            <span class="p-name">GROUP 03</span>
+            <span class="p-score" id="s2">0</span>
+        </div>
+        <div class="player-unit" onclick="setPlayer(3)">
+            <span class="p-name">GROUP 05</span>
+            <span class="p-score" id="s3">0</span>
+        </div>
+    </footer>
+
+    <!-- VICTORY MODAL -->
+    <div class="victory-overlay" id="victory-modal">
+        <div class="victory-box">
+            <div class="v-title">YOU'VE EARNED ENOUGH POINTS</div>
+            <div class="v-winner" id="win-name">GROUP 01</div>
+            <div class="v-score-label">TARGET SCORE REACHED</div>
+            <div style="font-size: 2rem; color: white; margin-bottom: 30px;">
+                CONGRATULATIONS!
+            </div>
+            <button class="btn-restart" onclick="fullSystemReset()">PLAY AGAIN?</button>
+        </div>
+    </div>
+
+    <script>
+        // ============================
+        // 1. DATA (FIXED & CLEAN)
+        // ============================
+        const categoryData = {
+            'FORCE': { icon: '👐', title: 'Force Instinct', sub: 'Reflex', moves: ['Pull', 'Push', 'Lift', 'Drop', 'Throw', 'Catch'] },
+            'POSE': { icon: '🥋', title: 'Pose Sync', sub: 'Body Alignment', moves: ['Fight Stance', 'Love Heart', 'V-Sign', 'Bodybuilder', 'Thinker', 'Yoga Tree'] },
+            'DIRECTION': { icon: '👆', title: 'Vector Sync', sub: 'Directional Input', moves: ['Look Up', 'Look Down', 'Point Left', 'Point Right', 'Point Front'] },
+            'SOUND': { icon: '📢', title: 'Vocal Blast', sub: 'Audio Output', moves: ['"AYYYY!"', '"WOW!"', '"GO-GO!"'] },
+            'MOVEMENT': { icon: '🏃', title: 'Kinetic', sub: 'Active Movement', moves: ['Jump High', 'Squat', 'Spin 360', 'Dab'] },
+            'RPS': { icon: '✌️', title: 'R.P.S', sub: 'Chance Logic', moves: ['Rock', 'Paper', 'Scissors', 'Gun'] },
+            'EMOTION': { icon: '🤬', title: 'Emotion', sub: 'Facial Expression', moves: ['RAGE', 'SAD', 'SHOCK', 'DISGUST', 'JOY'] },
+            'OBJECT': { icon: '🎸', title: 'ObjectS', sub: 'Prop Simulation', moves: ['Play Guitar', 'Drive Car', 'Selfie', 'Umbrella', 'Brush Teeth'] },
+            'ANIMAL': { icon: '🐯', title: 'Mimicry', sub: 'Animal', moves: ['Tiger', 'Monkey', 'Eagle', 'Cat', 'Bunny'] },
+            'WORK': { icon: '💼', title: 'Corporate', sub: 'Workplace Actions', moves: ['Typing', 'Phone Call', 'Go=home', 'Presentation', 'Coffee Sip'] },
+            'HOUSE': { icon: '🧹', title: 'Domestic', sub: 'Chores', moves: ['Mop Floor', 'Wash Dishes', 'Fold Laundry', 'Cooking'] },
+            'SPORTS': { icon: '🏀', title: 'Athletics', sub: 'Sports', moves: ['Basketball', 'Soccer', 'Baseball', 'Volleyball'] },
+            'HANDS': { icon: '👏', title: 'Hand Signals', sub: 'Signs', moves: ['Clap', 'Snap Fingers', 'Fist Pump', 'Thumbs Up', 'Pinky Promise', 'OK Sign'] },
+            'FOOD': { icon: '🍜', title: 'Consumption', sub: 'Eating/drinking', moves: ['Slurp Noodles', 'Sip Tea', 'Eat Burger', 'Spicy Reaction'] },
+            'HERO': { icon: '🦸', title: 'Hero', sub: 'Heroic Stance', moves: ['Fly', 'Shoot', 'Smash', 'Block', 'Hurt'] },
+            'SCHOOL': { icon: '🎓', title: 'Academic', sub: 'School Scenario', moves: ['Raise Hand', 'Read Book', 'Sleep on Desk', 'Write Test'] },
+            'IDOL': { icon: '🎤', title: 'Pop Star', sub: 'Performance', moves: ['Ending Pose', 'Heart', 'Fan-service','Blow Kiss'] },
+            'SURVIVAL': { icon: '🧟', title: 'Survival', sub: 'Apocalypse', moves: ['Zombie', 'Shooting Gun', 'Hide'] },
+            'HORROR': { icon: '👻', title: 'Nightmare', sub: 'Character', moves: ['Ghost','Vampire','Witch','Possessed','Pass-out']},
+            'ROMANCE': { icon: '🌹', title: 'Romance', sub: 'Love Scenario', moves: ['Propose', 'Hug', 'Blow Kiss', 'Hold Hands'] }
+        };
+
+        const punishments = [
+            "CHANGE 1 PLAYER",
+            "ADD ANOTHER PLAYER",
+        ];
+
+        // ============================
+        // 2. STATE
+        // ============================
+        let activePlayer = 0;
+        let scores = [0, 0, 0, 0];
+        let isRunning = false;
+        let currentKey = null;
+        const WIN_THRESHOLD = 30;
+
+        // ============================
+        // 3. INIT & DOM
+        // ============================
+        const dom = {
+            menu: document.getElementById('menu'),
+            grid: document.getElementById('grid-wrapper'),
+            stage: document.getElementById('stage'),
+            stageTitle: document.getElementById('stage-title'),
+            moves: document.getElementById('moves-list'),
+            display: document.getElementById('display-text'),
+            penalty: document.getElementById('penalty-display'),
+            btnStart: document.getElementById('btn-start'),
+            btnJudges: document.querySelectorAll('.btn-judge'),
+            victoryModal: document.getElementById('victory-modal'),
+            winName: document.getElementById('win-name'),
+            instScreen: document.getElementById('instruction-screen')
+        };
+
+        function init() {
+            dom.grid.innerHTML = '';
+            Object.keys(categoryData).forEach(key => {
+                const item = categoryData[key];
+                const card = document.createElement('div');
+                card.className = 'card';
+                card.dataset.key = key;
+                card.onclick = () => openStage(key);
+                card.innerHTML = `
+                    <div class="card-icon">${item.icon}</div>
+                    <div class="card-title">${item.title}</div>
+                    <div class="card-sub">${item.sub}</div>
+                `;
+                dom.grid.appendChild(card);
+            });
+        }
+
+        // ============================
+        // 4. INSTRUCTION LOGIC
+        // ============================
+        function enterGame() {
+            dom.instScreen.style.display = 'none';
+        }
+
+        // ============================
+        // 5. NAVIGATION
+        // ============================
+        function openStage(key) {
+            currentKey = key;
+            const data = categoryData[key];
+            
+            dom.stageTitle.innerText = data.title;
+            dom.moves.innerHTML = '';
+            data.moves.forEach(m => {
+                const d = document.createElement('div');
+                d.className = 'move-chip';
+                d.innerText = m;
+                dom.moves.appendChild(d);
+            });
+
+            resetStage();
+            dom.menu.style.display = 'none';
+            dom.stage.style.display = 'flex';
+        }
+
+        function exitStage() {
+            dom.stage.style.display = 'none';
+            dom.menu.style.display = 'flex';
+
+            if(currentKey) {
+                const card = document.querySelector(`.card[data-key="${currentKey}"]`);
+                if(card) {
+                    card.classList.add('disabled');
+                    card.onclick = null;
+                }
+            }
+            currentKey = null;
+        }
+
+        function resetStage() {
+            dom.display.innerText = "READY";
+            dom.display.className = "counter-text";
+            dom.penalty.style.display = 'none';
+            dom.btnStart.style.display = 'block';
+            dom.btnStart.innerText = "Timer starts in...";
+            dom.btnJudges.forEach(b => b.style.display = 'none');
+            isRunning = false;
+        }
+
+        // ============================
+        // 6. GAME LOGIC
+        // ============================
+        function startRound() {
+            if(isRunning) return;
+            isRunning = true;
+            dom.btnStart.style.display = 'none';
+            dom.penalty.style.display = 'none';
+            
+            let count = 10;
+            dom.display.innerText = count;
+
+            const timer = setInterval(() => {
+                count--;
+                if(count > 0) {
+                    dom.display.innerText = count;
+                } else {
+                    clearInterval(timer);
+                    dom.display.innerText = "ACTION";
+                    dom.display.classList.add('anim-glitch');
+                    dom.btnJudges.forEach(b => b.style.display = 'inline-block');
+                }
+            }, 800);
+        }
+
+        function judge(pts) {
+            dom.btnJudges.forEach(b => b.style.display = 'none');
+            dom.display.classList.remove('anim-glitch');
+
+            if(pts === 0) {
+                dom.display.innerText = "FAILED";
+                dom.display.className = "counter-text anim-fail";
+                const p = punishments[Math.floor(Math.random() * punishments.length)];
+                dom.penalty.innerText = "PENALTY: " + p;
+                dom.penalty.style.display = 'block';
+                
+                // Reset Round
+                setTimeout(() => {
+                    dom.btnStart.style.display = 'block';
+                    dom.btnStart.innerText = "RE-START";
+                    isRunning = false;
+                }, 1500);
+
+            } else {
+                // Award Points
+                scores[activePlayer] += pts;
+                
+                if (pts === 3) {
+                    dom.display.innerText = "+3 GOOD";
+                    dom.display.className = "counter-text anim-win-basic";
+                } else {
+                    dom.display.innerText = "+10 PERFECT";
+                    dom.display.className = "counter-text anim-win-epic";
+                }
+                
+                updateScores();
+
+                // CHECK WIN CONDITION
+                if (scores[activePlayer] >= WIN_THRESHOLD) {
+                    setTimeout(() => {
+                        triggerWin(activePlayer);
+                    }, 1000); // Small delay to let them see the +10 animation
+                } else {
+                    // Reset Round if no win yet
+                    setTimeout(() => {
+                        dom.btnStart.style.display = 'block';
+                        dom.btnStart.innerText = "RE-START";
+                        isRunning = false;
+                    }, 1500);
+                }
+            }
+        }
+
+        function triggerWin(playerIdx) {
+            dom.winName.innerText = `GROUP 0${playerIdx + 1}`;
+            dom.victoryModal.style.display = "flex";
+        }
+
+        function fullSystemReset() {
+            // Reset Scores
+            scores = [0, 0, 0, 0];
+            updateScores();
+            
+            // Reset Cards
+            document.querySelectorAll('.card').forEach(card => {
+                card.classList.remove('disabled');
+                const key = card.dataset.key;
+                card.onclick = () => openStage(key); // Restore click
+            });
+
+            // Hide Modal & Return to Menu
+            dom.victoryModal.style.display = "none";
+            exitStage(); 
+        }
+
+        // ============================
+        // 7. PLAYERS
+        // ============================
+        function setPlayer(idx) {
+            activePlayer = idx;
+            document.querySelectorAll('.player-unit').forEach((el, i) => {
+                if(i === idx) el.classList.add('active');
+                else el.classList.remove('active');
+            });
+        }
+
+        function updateScores() {
+            for(let i=0; i<4; i++) {
+                document.getElementById(`s${i}`).innerText = scores[i];
+            }
+        }
+
+        window.onload = init;
+
+    </script>
+</body>
+</html>
